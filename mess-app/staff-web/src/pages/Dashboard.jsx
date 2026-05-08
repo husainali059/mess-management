@@ -53,10 +53,10 @@ export default function Dashboard(){
     {offline ? <div className="warning-banner">Offline mode active. Scans will queue locally.</div> : null}
     {message ? <p>{message}</p> : null}
     <div className="stats-grid">
+      <div className="stat-card"><p className="muted">Mess</p><h3>{session.mess?.name || "Loading..."}</h3></div>
       <div className="stat-card"><p className="muted">Meal</p><h3>{session.mealType}</h3></div>
       <div className="stat-card"><p className="muted">Headcount</p><h3>{headcount}</h3></div>
       <div className="stat-card"><p className="muted">Session Status</p><h3>{session.isLocked ? "Locked" : "Open"}</h3></div>
-      <div className="stat-card"><p className="muted">Offline Queue</p><h3>{queueCount}</h3></div>
     </div>
     <button className="btn" onClick={syncQueue} disabled={offline || !queueCount || syncing}>
       {syncing ? "Syncing..." : "Sync Offline Queue"}

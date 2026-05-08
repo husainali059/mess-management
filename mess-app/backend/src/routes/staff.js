@@ -7,7 +7,45 @@ const { upsertBillForTick } = require("../services/billing");
 const { startOfToday } = require("../services/session");
 
 const router = express.Router();
+const jwt = require("jsonwebtoken");
+
 router.use(authGuard(process.env.JWT_STAFF_SECRET, ["staff"]));
+
+router.get("/me", async (req, res, next) => {
+  try {
+    const staff = await prisma.staff.findUnique({
+      where: { id: req.user.sub },
+      include: { mess: true }
+    });
+    res.json(staff);
+  } catch (err) { next(err); }
+});
+
+router.get("/messes", async (req, res, next) => {
+  try {
+    const messes = await prisma.mess.findMany({ orderBy: { name: "asc" } });
+    res.json(messes);
+  } catch (err) { next(err); }
+});
+
+router.post("/switch-mess", async (req, res, next) => {
+  try {
+    const { messId } = req.body;
+    const mess = await prisma.mess.findUnique({ where: { id: messId } });
+    if (!mess) return res.status(404).json({ message: "Mess not found" });
+
+    // Update staff record in DB (optional, but keeps it persistent)
+    await prisma.staff.update({ where: { id: req.user.sub }, data: { messId } });
+
+    // Generate new token
+    const token = jwt.sign(
+      { sub: req.user.sub, role: "staff", messId },
+      process.env.JWT_STAFF_SECRET,
+      { expiresIn: "7d" }
+    );
+    res.json({ token });
+  } catch (err) { next(err); }
+});
 
 async function getMealBasePrice(mealType) {
   const itemName = mealType === "lunch" ? "Lunch Meal" : "Dinner Meal";
@@ -25,7 +63,11 @@ router.get("/sessions/current", async (req, res, next) => {
   try {
     const now = new Date();
     const today = startOfToday();
-    const sessions = await prisma.mealSession.findMany({ where: { sessionDate: today, messId: req.user.messId }, orderBy: { deadline: "asc" } });
+    const sessions = await prisma.mealSession.findMany({ 
+      where: { sessionDate: today, messId: req.user.messId }, 
+      orderBy: { deadline: "asc" },
+      include: { mess: true }
+    });
     const current = sessions.find((s) => !s.isLocked || s.deadline > now) || sessions[0] || null;
     res.json(current);
   } catch (err) { next(err); }
