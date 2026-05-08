@@ -1,7 +1,7 @@
 const cron = require("node-cron");
 const prisma = require("../prisma/client");
 const { generateMonthlyBills, upsertBillForTick } = require("../services/billing");
-const { ensureTodaySessions, startOfToday } = require("../services/session");
+const { ensureUpcomingSessions, startOfToday } = require("../services/session");
 const { sendPushNotification } = require("../services/notification");
 
 async function lockMealAndMarkWasted(mealType) {
@@ -43,7 +43,7 @@ function runCronJobs() {
     for (const bill of unpaid) await sendPushNotification(bill.studentId, "Payment Reminder", "Your mess bill payment is pending.");
   });
 
-  cron.schedule("0 0 * * *", ensureTodaySessions);
+  cron.schedule("0 0 * * *", ensureUpcomingSessions);
 }
 
 module.exports = { runCronJobs, lockMealAndMarkWasted };

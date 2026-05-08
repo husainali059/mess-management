@@ -1,7 +1,7 @@
 const bcrypt = require("bcrypt");
 const prisma = require("../src/prisma/client");
 const { buildQrPayload } = require("../src/services/qr");
-const { ensureTodaySessions } = require("../src/services/session");
+const { ensureUpcomingSessions } = require("../src/services/session");
 
 async function main() {
   await prisma.scanLog.deleteMany();
@@ -45,7 +45,7 @@ async function main() {
     await prisma.student.update({ where: { id: student.id }, data: { qrPayload } });
   }
 
-  await ensureTodaySessions();
+  await ensureUpcomingSessions();
 }
 
 main().then(()=>{console.log("seeded"); process.exit(0);}).catch((e)=>{console.error(e); process.exit(1);});

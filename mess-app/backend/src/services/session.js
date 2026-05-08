@@ -13,23 +13,28 @@ function mealDeadline(date, mealType) {
   return d;
 }
 
-async function ensureTodaySessions() {
+async function ensureUpcomingSessions() {
   const today = startOfToday();
+  const tomorrow = new Date(today);
+  tomorrow.setDate(today.getDate() + 1);
+
   const messes = await prisma.mess.findMany();
   for (const mess of messes) {
-    for (const mealType of ["breakfast", "lunch", "dinner"]) {
-      await prisma.mealSession.upsert({
-        where: { mealType_sessionDate_messId: { mealType, sessionDate: today, messId: mess.id } },
-        create: {
-          mealType,
-          sessionDate: today,
-          messId: mess.id,
-          deadline: mealDeadline(today, mealType),
-        },
-        update: {},
-      });
+    for (const date of [today, tomorrow]) {
+      for (const mealType of ["breakfast", "lunch", "dinner"]) {
+        await prisma.mealSession.upsert({
+          where: { mealType_sessionDate_messId: { mealType, sessionDate: date, messId: mess.id } },
+          create: {
+            mealType,
+            sessionDate: date,
+            messId: mess.id,
+            deadline: mealDeadline(date, mealType),
+          },
+          update: {},
+        });
+      }
     }
   }
 }
 
-module.exports = { ensureTodaySessions, startOfToday, mealDeadline };
+module.exports = { ensureUpcomingSessions, startOfToday, mealDeadline };

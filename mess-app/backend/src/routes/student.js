@@ -56,28 +56,39 @@ router.get("/qr", async (req, res, next) => {
 router.get("/meals/today", async (req, res, next) => {
   try {
     const today = startOfToday();
-    const dayType = days[new Date().getDay()];
+    const tomorrow = new Date(today);
+    tomorrow.setDate(today.getDate() + 1);
+
     const student = await prisma.student.findUnique({ where: { id: req.user.sub } });
     const sessions = await prisma.mealSession.findMany({
-      where: { sessionDate: today, messId: student.messId },
+      where: { sessionDate: { in: [today, tomorrow] }, messId: student.messId },
       include: {
         mealTicks: { where: { studentId: student.id }, include: { menuItem: true } },
       },
-      orderBy: { deadline: "asc" },
+      orderBy: [{ sessionDate: "asc" }, { deadline: "asc" }],
     });
 
     const response = await Promise.all(sessions.map(async (session) => {
       let menuItem = null;
+      const sessionDayType = days[new Date(session.sessionDate).getDay()];
+      
       if (session.mealType !== "breakfast") {
         menuItem = await prisma.menuItem.findFirst({
-          where: { mealType: session.mealType, dayType: { in: ["both", dayType] }, messId: student.messId }
+          where: { mealType: session.mealType, dayType: { in: ["both", sessionDayType] }, messId: student.messId }
         });
       }
+
+      // 24 hour rule: can open if current time is within 24 hours of deadline
+      const now = new Date();
+      const deadline = new Date(session.deadline);
+      const openTime = new Date(deadline.getTime() - 24 * 60 * 60 * 1000);
+      
+      const isWithinWindow = now >= openTime && now < deadline;
 
       return {
         ...session,
         menuItem,
-        canOpen: !session.isLocked && new Date() < new Date(session.deadline) && !student.isFrozen,
+        canOpen: !session.isLocked && isWithinWindow && !student.isFrozen,
         status: getMealStatus(session, session.mealTicks),
       };
     }));
@@ -101,16 +112,24 @@ router.post("/meals/:sessionId/tick", async (req, res, next) => {
     if (session.messId !== req.user.messId) return res.status(403).json({ message: "Forbidden" });
     const student = await prisma.student.findUnique({ where: { id: req.user.sub } });
     if (student.isFrozen || !student.isActive) return res.status(403).json({ message: "Account frozen" });
-    if (new Date() > session.deadline || session.isLocked) return res.status(400).json({ message: "Deadline passed" });
+    // 24 hour rule: can open if current time is within 24 hours of deadline
+    const now = new Date();
+    const deadline = new Date(session.deadline);
+    const openTime = new Date(deadline.getTime() - 24 * 60 * 60 * 1000);
+    
+    if (now < openTime || now > deadline || session.isLocked) {
+      return res.status(400).json({ message: "Selection window closed (must be 24h before)" });
+    }
+
     const existing = await prisma.mealTick.findFirst({
       where: { studentId: req.user.sub, sessionId: session.id, menuItemId: null },
     });
 
     if (existing && existing.status === "opened") return res.json(existing);
 
-    const dayType = days[new Date().getDay()];
+    const sessionDayType = days[new Date(session.sessionDate).getDay()];
     const menuItem = await prisma.menuItem.findFirst({
-      where: { mealType: session.mealType, dayType: { in: ["both", dayType] }, messId: student.messId }
+      where: { mealType: session.mealType, dayType: { in: ["both", sessionDayType] }, messId: student.messId }
     });
     const amount = menuItem?.price || 120;
 
@@ -136,7 +155,15 @@ router.delete("/meals/:sessionId/tick", async (req, res, next) => {
     if (!session) return res.status(404).json({ message: "Session not found" });
     if (session.mealType === "breakfast") return res.status(400).json({ message: "Use breakfast items endpoint" });
     if (session.messId !== req.user.messId) return res.status(403).json({ message: "Forbidden" });
-    if (new Date() > session.deadline || session.isLocked) return res.status(400).json({ message: "Deadline passed" });
+    
+    // 24 hour rule
+    const now = new Date();
+    const deadline = new Date(session.deadline);
+    const openTime = new Date(deadline.getTime() - 24 * 60 * 60 * 1000);
+    
+    if (now < openTime || now > deadline || session.isLocked) {
+      return res.status(400).json({ message: "Selection window closed" });
+    }
     
     const toDelete = await prisma.mealTick.findMany({ 
       where: { studentId: req.user.sub, sessionId: session.id, status: "opened", doubleTickAt: null } 

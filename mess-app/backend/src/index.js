@@ -9,7 +9,7 @@ const staffRoutes = require("./routes/staff");
 const adminRoutes = require("./routes/admin");
 const errorHandler = require("./middleware/errorHandler");
 const { runCronJobs } = require("./cron/jobs");
-const { ensureTodaySessions } = require("./services/session");
+const { ensureUpcomingSessions } = require("./services/session");
 
 const app = express();
 app.use(cors());
@@ -52,7 +52,7 @@ app.use(errorHandler);
 
 const port = process.env.PORT || 4000;
 app.listen(port, async () => {
-  await ensureTodaySessions();
+  await ensureUpcomingSessions();
   runCronJobs();
   console.log(`Backend running at http://localhost:${port}`);
 });
