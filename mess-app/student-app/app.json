@@ -1,0 +1,9 @@
+{
+  "expo": {
+    "name": "Mess Student App",
+    "slug": "mess-student-app",
+    "scheme": "messstudent",
+    "plugins": ["expo-router"],
+    "extra": {"apiUrl": "http://10.25.24.87:4000"}
+  }
+}
