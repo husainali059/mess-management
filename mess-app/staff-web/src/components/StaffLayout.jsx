@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import api from "../services/api";
+import api, { errorMessage } from "../services/api";
 
 const links = [
   { to: "/dashboard", label: "Dashboard" },
@@ -15,17 +15,27 @@ export default function StaffLayout({ title, children }) {
   const [messName, setMessName] = useState("");
   const [messId, setMessId] = useState("");
   const [allMesses, setAllMesses] = useState([]);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     api.get("/staff/me").then((res) => {
       setMessName(res.data.mess?.name || "");
       setMessId(res.data.messId || "");
-    }).catch(() => {});
+    }).catch((err) => {
+      if (err.response?.status === 401) {
+        localStorage.removeItem("staff_token");
+        navigate("/login");
+        return;
+      }
+      setError(errorMessage(err, "Failed to load your staff profile."));
+    });
 
     api.get("/staff/messes").then((res) => {
       setAllMesses(res.data);
-    }).catch(() => {});
-  }, []);
+    }).catch((err) => {
+      setError(errorMessage(err, "Failed to load the mess list."));
+    });
+  }, [navigate]);
 
   const switchMess = async (id) => {
     try {
@@ -33,7 +43,7 @@ export default function StaffLayout({ title, children }) {
       localStorage.setItem("staff_token", data.token);
       window.location.reload();
     } catch (err) {
-      alert("Failed to switch mess");
+      setError(errorMessage(err, "Failed to switch mess."));
     }
   };
 
@@ -71,7 +81,10 @@ export default function StaffLayout({ title, children }) {
           </Link>
         ))}
       </nav>
-      <main className="card">{children}</main>
+      <main className="card">
+        {error ? <p className="error-text">{error}</p> : null}
+        {children}
+      </main>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import api from "../services/api";
+import api, { errorMessage } from "../services/api";
 import StaffLayout from "../components/StaffLayout";
 
 function badgeClass(status) {
@@ -13,26 +13,35 @@ export default function StudentList(){
   const [sessionId,setSessionId]=useState("");
   const [rows,setRows]=useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(()=>{
     (async()=>{
       setLoading(true);
-      const s=await api.get('/staff/sessions/current');
-      setSessionId(s.data?.id||'');
-      if(s.data?.id){
-        const r=await api.get(`/staff/sessions/${s.data.id}/list`);
-        setRows(r.data);
-      } else {
+      setError("");
+      try {
+        const s=await api.get('/staff/sessions/current');
+        setSessionId(s.data?.id||'');
+        if(s.data?.id){
+          const r=await api.get(`/staff/sessions/${s.data.id}/list`);
+          setRows(r.data);
+        } else {
+          setRows([]);
+        }
+      } catch (err) {
         setRows([]);
+        setError(errorMessage(err, "Failed to load the ticked students."));
+      } finally {
+        setLoading(false);
       }
-      setLoading(false);
     })();
   },[]);
 
   return <StaffLayout title="Ticked Students">
     <p className="muted">Session ID: {sessionId || "No active session"}</p>
     {loading ? <p>Loading students...</p> : null}
-    {!loading && !rows.length ? <p>No students have opened this meal yet.</p> : null}
+    {error ? <p className="error-text">{error}</p> : null}
+    {!loading && !error && !rows.length ? <p>No students have opened this meal yet.</p> : null}
     {!!rows.length ? <div className="table-wrap">
       <table className="data-table">
         <thead>

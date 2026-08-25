@@ -1,17 +1,24 @@
 import { useEffect, useState } from "react";
-import api from "../services/api";
+import api, { errorMessage } from "../services/api";
 import AdminLayout from "../components/AdminLayout";
 
 export default function Menu() {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [newItem, setNewItem] = useState({ name: "", mealType: "breakfast", dayType: "both", price: "" });
+  const [error, setError] = useState("");
 
   const load = async () => {
     setLoading(true);
-    const response = await api.get("/admin/menu");
-    setRows(response.data);
-    setLoading(false);
+    setError("");
+    try {
+      const response = await api.get("/admin/menu");
+      setRows(response.data);
+    } catch (err) {
+      setError(errorMessage(err, "Failed to load the menu."));
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => { load(); }, []);
@@ -19,8 +26,14 @@ export default function Menu() {
   const createItem = async (e) => {
     e.preventDefault();
     if (!newItem.name || !newItem.price) return;
-    await api.post("/admin/menu", { ...newItem, price: Number(newItem.price) });
-    setNewItem({ name: "", mealType: "breakfast", price: "" });
+    setError("");
+    try {
+      await api.post("/admin/menu", { ...newItem, price: Number(newItem.price) });
+    } catch (err) {
+      setError(errorMessage(err, "Failed to create the menu item."));
+      return;
+    }
+    setNewItem({ name: "", mealType: "breakfast", dayType: "both", price: "" });
     load();
   };
 
@@ -30,13 +43,25 @@ export default function Menu() {
     const nextPrice = window.prompt("New price", String(currentPrice));
     if (nextPrice === null) return;
 
-    await api.put(`/admin/menu/${id}`, { name: nextName, price: Number(nextPrice) });
+    setError("");
+    try {
+      await api.put(`/admin/menu/${id}`, { name: nextName, price: Number(nextPrice) });
+    } catch (err) {
+      setError(errorMessage(err, "Failed to update the menu item."));
+      return;
+    }
     load();
   };
 
   const deleteItem = async (id) => {
     if (!window.confirm("Are you sure you want to delete this item?")) return;
-    await api.delete(`/admin/menu/${id}`);
+    setError("");
+    try {
+      await api.delete(`/admin/menu/${id}`);
+    } catch (err) {
+      setError(errorMessage(err, "Failed to delete the menu item."));
+      return;
+    }
     load();
   };
 
@@ -57,6 +82,7 @@ export default function Menu() {
         </div>
       </form>
 
+      {error ? <p className="error-text">{error}</p> : null}
       {loading ? <p>Loading menu...</p> : null}
       {!!rows.length ? (
         <div className="table-wrap">

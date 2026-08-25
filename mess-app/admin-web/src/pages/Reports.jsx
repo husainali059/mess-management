@@ -1,18 +1,26 @@
 import { useState } from "react";
-import api from "../services/api";
+import api, { errorMessage } from "../services/api";
 import AdminLayout from "../components/AdminLayout";
 
 export default function Reports() {
   const [month, setMonth] = useState("2026-04");
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
   const base = import.meta.env.VITE_API_URL || "http://localhost:4000";
 
   const load = async () => {
     setLoading(true);
-    const response = await api.get(`/admin/reports/monthly?month=${month}`);
-    setRows(response.data);
-    setLoading(false);
+    setError("");
+    try {
+      const response = await api.get(`/admin/reports/monthly?month=${month}`);
+      setRows(response.data);
+    } catch (err) {
+      setRows([]);
+      setError(errorMessage(err, "Failed to load the report."));
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -23,7 +31,8 @@ export default function Reports() {
         <a className="nav-link" href={`${base}/admin/reports/export?month=${month}&format=csv`} target="_blank" rel="noreferrer">Export CSV</a>
         <a className="nav-link" href={`${base}/admin/reports/export?month=${month}&format=pdf`} target="_blank" rel="noreferrer">Export PDF</a>
       </div>
-      {!rows.length ? <p className="muted">No report rows loaded yet.</p> : null}
+      {error ? <p className="error-text">{error}</p> : null}
+      {!error && !rows.length ? <p className="muted">No report rows loaded yet.</p> : null}
       {!!rows.length ? (
         <div className="table-wrap">
           <table className="data-table">

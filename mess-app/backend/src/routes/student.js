@@ -4,11 +4,19 @@ const { authGuard } = require("../middleware/auth");
 const { buildQrPayload } = require("../services/qr");
 const { startOfToday } = require("../services/session");
 const { upsertBillForTick, removeBillItemForTick } = require("../services/billing");
+const { HttpError } = require("../errors");
 
 const days = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 
 const router = express.Router();
 router.use(authGuard(process.env.JWT_STUDENT_SECRET, ["student"]));
+
+// The token can outlive the student record, so never dereference a missing student.
+async function requireStudent(req, options = {}) {
+  const student = await prisma.student.findUnique({ where: { id: req.user.sub }, ...options });
+  if (!student) throw new HttpError(401, "Student account no longer exists");
+  return student;
+}
 
 function getMealStatus(session, ticks) {
   if (!ticks.length) return "not_opened";
@@ -19,14 +27,14 @@ function getMealStatus(session, ticks) {
 
 router.get("/me", async (req, res, next) => {
   try {
-    const student = await prisma.student.findUnique({ where: { id: req.user.sub }, include: { mess: true } });
+    const student = await requireStudent(req, { include: { mess: true } });
     res.json(student);
   } catch (err) { next(err); }
 });
 
 router.get("/breakfast/menu", async (req, res, next) => {
   try {
-    const student = await prisma.student.findUnique({ where: { id: req.user.sub } });
+    const student = await requireStudent(req);
     const dayType = days[new Date().getDay()];
     const items = await prisma.menuItem.findMany({
       where: {
@@ -43,7 +51,7 @@ router.get("/breakfast/menu", async (req, res, next) => {
 
 router.get("/qr", async (req, res, next) => {
   try {
-    const student = await prisma.student.findUnique({ where: { id: req.user.sub } });
+    const student = await requireStudent(req);
     let qrPayload = student.qrPayload;
     if (!qrPayload) {
       qrPayload = buildQrPayload(student.id, process.env.QR_SECRET_KEY);
@@ -59,7 +67,7 @@ router.get("/meals/today", async (req, res, next) => {
     const tomorrow = new Date(today);
     tomorrow.setDate(today.getDate() + 1);
 
-    const student = await prisma.student.findUnique({ where: { id: req.user.sub } });
+    const student = await requireStudent(req);
     const sessions = await prisma.mealSession.findMany({
       where: { sessionDate: { in: [today, tomorrow] }, messId: student.messId },
       include: {
@@ -110,7 +118,7 @@ router.post("/meals/:sessionId/tick", async (req, res, next) => {
     if (!session) return res.status(404).json({ message: "Session not found" });
     if (session.mealType === "breakfast") return res.status(400).json({ message: "Use breakfast items endpoint" });
     if (session.messId !== req.user.messId) return res.status(403).json({ message: "Forbidden" });
-    const student = await prisma.student.findUnique({ where: { id: req.user.sub } });
+    const student = await requireStudent(req);
     if (student.isFrozen || !student.isActive) return res.status(403).json({ message: "Account frozen" });
     // 24 hour rule: can open if current time is within 24 hours of deadline
     const now = new Date();
@@ -181,28 +189,37 @@ router.delete("/meals/:sessionId/tick", async (req, res, next) => {
 router.post("/breakfast/tick", async (req, res, next) => {
   try {
     const { selections = [] } = req.body; // [{ id: string, quantity: number }]
-    const student = await prisma.student.findUnique({ where: { id: req.user.sub } });
+    if (!Array.isArray(selections)) return res.status(400).json({ message: "selections must be an array" });
+    const student = await requireStudent(req);
     if (student.isFrozen || !student.isActive) return res.status(403).json({ message: "Account frozen" });
     const today = startOfToday();
     const session = await prisma.mealSession.findFirst({ where: { sessionDate: today, messId: student.messId, mealType: "breakfast" } });
     if (!session) return res.status(404).json({ message: "Breakfast session not found" });
     if (new Date() > session.deadline || session.isLocked) return res.status(400).json({ message: "Breakfast closed" });
 
-    const ticks = [];
+    const items = [];
+    const unknownItemIds = [];
     for (const selection of selections) {
       const item = await prisma.menuItem.findUnique({ where: { id: selection.id, mealType: "breakfast" } });
-      if (!item) continue;
-      
+      if (!item) unknownItemIds.push(selection.id);
+      else items.push({ item, quantity: selection.quantity || 1 });
+    }
+    if (unknownItemIds.length) {
+      return res.status(400).json({ message: "Unknown breakfast item(s)", details: { unknownItemIds } });
+    }
+
+    const ticks = [];
+    for (const { item, quantity } of items) {
       const existing = await prisma.mealTick.findUnique({
         where: { studentId_sessionId_menuItemId: { studentId: student.id, sessionId: session.id, menuItemId: item.id } }
       });
       if (existing) await removeBillItemForTick(existing.id);
 
-      const amount = Number(item.price) * (selection.quantity || 1);
+      const amount = Number(item.price) * quantity;
       const tick = await prisma.mealTick.upsert({
         where: { studentId_sessionId_menuItemId: { studentId: student.id, sessionId: session.id, menuItemId: item.id } },
-        create: { studentId: student.id, sessionId: session.id, menuItemId: item.id, singleTickAt: new Date(), status: "opened", quantity: selection.quantity || 1, billAmount: amount },
-        update: { singleTickAt: new Date(), status: "opened", quantity: selection.quantity || 1, billAmount: amount },
+        create: { studentId: student.id, sessionId: session.id, menuItemId: item.id, singleTickAt: new Date(), status: "opened", quantity, billAmount: amount },
+        update: { singleTickAt: new Date(), status: "opened", quantity, billAmount: amount },
         include: { session: true, menuItem: true }
       });
       await upsertBillForTick(tick);

@@ -1,19 +1,28 @@
 import { useEffect, useState } from "react";
-import api from "../services/api";
+import api, { errorMessage } from "../services/api";
 import AdminLayout from "../components/AdminLayout";
 
 export default function Dashboard(){
   const [stats,setStats]=useState({});
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(()=>{
     (async()=>{
-      const [billsResponse, studentsResponse] = await Promise.all([
-        api.get("/admin/bills"),
-        api.get("/admin/students"),
-      ]);
-      const bills = billsResponse.data;
-      const students = studentsResponse.data;
+      let bills;
+      let students;
+      try {
+        const [billsResponse, studentsResponse] = await Promise.all([
+          api.get("/admin/bills"),
+          api.get("/admin/students"),
+        ]);
+        bills = billsResponse.data;
+        students = studentsResponse.data;
+      } catch (err) {
+        setError(errorMessage(err, "Failed to load dashboard stats."));
+        setLoading(false);
+        return;
+      }
       
       const now = new Date();
       const currentYear = now.getFullYear();
@@ -35,6 +44,7 @@ export default function Dashboard(){
   },[]);
 
   if (loading) return <AdminLayout title="Overview Dashboard"><p>Loading stats...</p></AdminLayout>;
+  if (error) return <AdminLayout title="Overview Dashboard"><p className="error-text">{error}</p></AdminLayout>;
   return <AdminLayout title="Overview Dashboard">
     <div className="stats-grid">
       <div className="stat-card"><p className="muted">Revenue (Month)</p><h3>Rs. {stats.revenue || 0}</h3></div>

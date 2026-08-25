@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import api from "../services/api";
+import api, { errorMessage } from "../services/api";
 import StaffLayout from "../components/StaffLayout";
 
 export default function OnTheSpot() {
@@ -19,9 +19,11 @@ export default function OnTheSpot() {
         setSessionId(res.data.id);
         setSession(res.data);
         if (res.data.mealType === "breakfast") {
-          fetchBreakfastMenu();
+          return fetchBreakfastMenu();
         }
       }
+    }).catch((err) => {
+      setError(errorMessage(err, "Failed to load the current session."));
     });
   }, []);
 
@@ -31,7 +33,8 @@ export default function OnTheSpot() {
       const res = await api.get("/student/breakfast/menu");
       setBreakfastMenu(res.data);
     } catch (err) {
-      console.error("Failed to fetch breakfast menu", err);
+      setBreakfastMenu([]);
+      setError(errorMessage(err, "Failed to load the breakfast menu."));
     }
   };
 
@@ -45,7 +48,7 @@ export default function OnTheSpot() {
       const res = await api.get(`/staff/students/search/${rollNumber}`);
       setStudent(res.data);
     } catch (err) {
-      setError(err.response?.data?.message || "Student not found");
+      setError(err.response ? err.response.data?.message || "Student not found" : errorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -80,7 +83,7 @@ export default function OnTheSpot() {
       setRollNumber("");
       setSelectedItems({});
     } catch (err) {
-      setError(err.response?.data?.message || "Failed to open meal");
+      setError(err.response ? err.response.data?.message || "Failed to open meal" : errorMessage(err));
     } finally {
       setLoading(false);
     }

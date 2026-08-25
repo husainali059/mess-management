@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Scanner as QrScanner } from "@yudiel/react-qr-scanner";
-import api from "../services/api";
+import api, { errorMessage, isNetworkError } from "../services/api";
 import { pushQueue } from "../services/offlineQueue";
 import StaffLayout from "../components/StaffLayout";
 
@@ -11,10 +11,13 @@ export default function Scanner(){
   const [busy,setBusy]=useState(false);
   const [scanLock,setScanLock]=useState(false);
   const [cameraEnabled, setCameraEnabled] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     api.get("/staff/sessions/current").then((response) => {
       if (response.data?.id) setSessionId(response.data.id);
+    }).catch((err) => {
+      setError(errorMessage(err, "Failed to load the current session."));
     });
   }, []);
 
@@ -29,15 +32,22 @@ export default function Scanner(){
     if (!payload || !sessionId || busy || scanLock) return;
     setBusy(true);
     setScanLock(true);
+    setError("");
     try {
       const {data}=await api.post('/staff/scan',{qrPayload: payload,sessionId});
       setQrPayload(payload);
       setResult(data);
     }
-    catch {
-      pushQueue({ qrPayload: payload, sessionId, scannedAt: new Date().toISOString(), result: "success" });
+    catch (err) {
       setQrPayload(payload);
-      setResult({ result: "queued_offline", studentName: "Pending sync" });
+      if (isNetworkError(err)) {
+        pushQueue({ qrPayload: payload, sessionId, scannedAt: new Date().toISOString(), result: "success" });
+        setResult({ result: "queued_offline", studentName: "Pending sync" });
+      } else {
+        // The server rejected this scan, so it must not be queued as a valid meal.
+        setResult(err.response.data?.result ? err.response.data : { result: "rejected" });
+        setError(errorMessage(err, "Scan rejected."));
+      }
     } finally {
       setBusy(false);
       setTimeout(() => setScanLock(false), 1500);
@@ -59,11 +69,15 @@ export default function Scanner(){
             const rawValue = detectedCodes?.[0]?.rawValue;
             if (rawValue) onScan(rawValue);
           }}
-          onError={() => {}}
+          onError={(err) => {
+            console.error("QR camera error:", err);
+            setError("Camera unavailable. Use the manual fallback below.");
+          }}
           constraints={{ facingMode: "environment" }}
         />
       </div> : null}
     </div>
+    {error ? <p className="error-text">{error}</p> : null}
     <p className="muted">Manual fallback</p>
     <input placeholder="Paste QR payload" value={qrPayload} onChange={(e)=>setQrPayload(e.target.value)} />
     <button className="btn" onClick={() => onScan(qrPayload)} disabled={!sessionId || !qrPayload || busy}>{busy ? "Checking..." : "Verify QR"}</button>

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { View, Text, TextInput, Button } from "react-native";
 import { router } from "expo-router";
-import api from "../../services/api";
+import api, { errorMessage } from "../../services/api";
 import { setToken } from "../../services/storage";
 
 export default function Login(){
@@ -17,8 +17,8 @@ export default function Login(){
       const response = await api.post("/auth/student/login", { rollNumber, password });
       await setToken(response.token);
       router.replace("/(tabs)");
-    } catch {
-      setError("Invalid roll number or password.");
+    } catch (err) {
+      setError(err.status === 401 ? "Invalid roll number or password." : errorMessage(err, "Login failed."));
     } finally {
       setLoading(false);
     }

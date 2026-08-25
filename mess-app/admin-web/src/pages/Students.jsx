@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import api from "../services/api";
+import api, { errorMessage } from "../services/api";
 import AdminLayout from "../components/AdminLayout";
 
 const defaultForm = {
@@ -15,10 +15,20 @@ export default function Students() {
   const [messes, setMesses] = useState([]);
   const [form, setForm] = useState(defaultForm);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   const load = async () => {
     setLoading(true);
-    const [studentsRes, menuRes] = await Promise.all([api.get("/admin/students"), api.get("/admin/menu")]);
+    setError("");
+    let studentsRes;
+    let menuRes;
+    try {
+      [studentsRes, menuRes] = await Promise.all([api.get("/admin/students"), api.get("/admin/menu")]);
+    } catch (err) {
+      setError(errorMessage(err, "Failed to load students."));
+      setLoading(false);
+      return;
+    }
     setRows(studentsRes.data);
     const messMap = new Map(menuRes.data.filter((x) => x.messId).map((x) => [x.messId, x.messId]));
     const uniqueMesses = studentsRes.data
@@ -40,14 +50,26 @@ export default function Students() {
   useEffect(() => { load(); }, []);
 
   const freezeToggle = async (student) => {
-    if (student.isFrozen) await api.post(`/admin/students/${student.id}/unfreeze`, {});
-    else await api.post(`/admin/students/${student.id}/freeze`, { reason: "manual_action" });
+    setError("");
+    try {
+      if (student.isFrozen) await api.post(`/admin/students/${student.id}/unfreeze`, {});
+      else await api.post(`/admin/students/${student.id}/freeze`, { reason: "manual_action" });
+    } catch (err) {
+      setError(errorMessage(err, `Failed to update ${student.rollNumber}.`));
+      return;
+    }
     load();
   };
 
   const addStudent = async (e) => {
     e.preventDefault();
-    await api.post("/admin/students", form);
+    setError("");
+    try {
+      await api.post("/admin/students", form);
+    } catch (err) {
+      setError(errorMessage(err, "Failed to create the student."));
+      return;
+    }
     setForm(defaultForm);
     load();
   };
@@ -68,6 +90,7 @@ export default function Students() {
         <button className="btn">Create</button>
       </form>
 
+      {error ? <p className="error-text">{error}</p> : null}
       {loading ? <p>Loading students...</p> : null}
       {!!rows.length ? (
         <div className="table-wrap">

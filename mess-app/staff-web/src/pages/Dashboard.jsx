@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import api from "../services/api";
+import api, { errorMessage } from "../services/api";
 import { loadQueue, replaceQueue } from "../services/offlineQueue";
 import StaffLayout from "../components/StaffLayout";
 
@@ -10,6 +10,8 @@ export default function Dashboard(){
   const [queueCount,setQueueCount]=useState(loadQueue().length);
   const [syncing, setSyncing] = useState(false);
   const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const goOnline = () => setOffline(false);
@@ -23,13 +25,20 @@ export default function Dashboard(){
   }, []);
 
   const load = async () => {
-    const s=await api.get('/staff/sessions/current');
-    setSession(s.data);
-    if(s.data?.id){
-      const h=await api.get(`/staff/sessions/${s.data.id}/headcount`);
-      setHeadcount(h.data.count);
+    setError("");
+    try {
+      const s=await api.get('/staff/sessions/current');
+      setSession(s.data);
+      if(s.data?.id){
+        const h=await api.get(`/staff/sessions/${s.data.id}/headcount`);
+        setHeadcount(h.data.count);
+      }
+      setQueueCount(loadQueue().length);
+    } catch (err) {
+      setError(errorMessage(err, "Failed to load the current session."));
+    } finally {
+      setLoading(false);
     }
-    setQueueCount(loadQueue().length);
   };
 
   useEffect(()=>{ load(); },[]);
@@ -43,14 +52,24 @@ export default function Dashboard(){
       replaceQueue([]);
       setQueueCount(0);
       setMessage(`Synced ${data.synced} scans. Skipped ${data.skipped}.`);
+      if (data.skippedDetails?.length) {
+        setError(`Skipped scans: ${data.skippedDetails.map((d) => d.reason).join(", ")}`);
+      }
+    } catch (err) {
+      setError(errorMessage(err, "Failed to sync the offline queue. The scans are still stored locally."));
     } finally {
       setSyncing(false);
     }
   };
 
-  if(!session) return <StaffLayout title="Staff Dashboard"><p>Loading session...</p></StaffLayout>;
+  if(loading) return <StaffLayout title="Staff Dashboard"><p>Loading session...</p></StaffLayout>;
+  if(!session) return <StaffLayout title="Staff Dashboard">
+    {error ? <p className="error-text">{error}</p> : <p>No active session.</p>}
+    <button className="btn" onClick={load}>Retry</button>
+  </StaffLayout>;
   return <StaffLayout title="Staff Dashboard">
     {offline ? <div className="warning-banner">Offline mode active. Scans will queue locally.</div> : null}
+    {error ? <p className="error-text">{error}</p> : null}
     {message ? <p>{message}</p> : null}
     <div className="stats-grid">
       <div className="stat-card"><p className="muted">Mess</p><h3>{session.mess?.name || "Loading..."}</h3></div>
