@@ -17,6 +17,7 @@ router.get("/me", async (req, res, next) => {
       where: { id: req.user.sub },
       include: { mess: true }
     });
+    if (!staff) return res.status(401).json({ message: "Staff account no longer exists" });
     res.json(staff);
   } catch (err) { next(err); }
 });
@@ -188,6 +189,7 @@ router.get("/students/search/:rollNumber", async (req, res, next) => {
 router.post("/on-the-spot", async (req, res, next) => {
   try {
     const { studentId, sessionId, breakfastItems = [] } = req.body;
+    if (!Array.isArray(breakfastItems)) return res.status(400).json({ message: "breakfastItems must be an array" });
     const session = await prisma.mealSession.findUnique({ where: { id: sessionId } });
     const student = await prisma.student.findUnique({ where: { id: studentId } });
 
@@ -199,12 +201,20 @@ router.post("/on-the-spot", async (req, res, next) => {
     if (session.mealType === "breakfast") {
       if (!breakfastItems.length) return res.status(400).json({ message: "Select items for breakfast" });
       
-      const results = [];
+      const resolvedItems = [];
+      const unknownItemIds = [];
       for (const itemInput of breakfastItems) {
         const item = await prisma.menuItem.findUnique({ where: { id: itemInput.id, mealType: "breakfast" } });
-        if (!item) continue;
+        if (!item) unknownItemIds.push(itemInput.id);
+        else resolvedItems.push({ item, quantity: itemInput.quantity || 1 });
+      }
+      if (unknownItemIds.length) {
+        return res.status(400).json({ message: "Unknown breakfast item(s)", details: { unknownItemIds } });
+      }
 
-        const amount = Number(item.price) * (itemInput.quantity || 1);
+      const results = [];
+      for (const { item, quantity } of resolvedItems) {
+        const amount = Number(item.price) * quantity;
         const tick = await prisma.mealTick.create({
           data: {
             studentId,
@@ -213,7 +223,7 @@ router.post("/on-the-spot", async (req, res, next) => {
             singleTickAt: new Date(),
             doubleTickAt: new Date(),
             status: "collected",
-            quantity: itemInput.quantity || 1,
+            quantity,
             billAmount: amount
           },
           include: { session: true, menuItem: true }
@@ -272,14 +282,24 @@ router.post("/on-the-spot", async (req, res, next) => {
 router.post("/sync", async (req, res, next) => {
   try {
     const { scans = [] } = req.body;
+    if (!Array.isArray(scans)) return res.status(400).json({ message: "scans must be an array" });
     let synced = 0;
-    let skipped = 0;
+    // Report why each scan was dropped so the client can stop resending it blindly.
+    const skippedDetails = [];
 
-    for (const scan of scans) {
+    for (const [index, scan] of scans.entries()) {
       const studentId = await resolveStudentIdFromScan(scan);
       const session = scan.sessionId ? await prisma.mealSession.findUnique({ where: { id: scan.sessionId } }) : null;
-      if (!studentId || !session || session.messId !== req.user.messId) {
-        skipped += 1;
+      if (!studentId) {
+        skippedDetails.push({ index, reason: "unknown_student" });
+        continue;
+      }
+      if (!session) {
+        skippedDetails.push({ index, reason: "unknown_session" });
+        continue;
+      }
+      if (session.messId !== req.user.messId) {
+        skippedDetails.push({ index, reason: "wrong_mess" });
         continue;
       }
 
@@ -295,7 +315,7 @@ router.post("/sync", async (req, res, next) => {
       });
       synced += 1;
     }
-    res.json({ synced, skipped });
+    res.json({ synced, skipped: skippedDetails.length, skippedDetails });
   } catch (err) { next(err); }
 });
 

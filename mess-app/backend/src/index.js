@@ -50,9 +50,30 @@ app.use((req, res) => {
 
 app.use(errorHandler);
 
+process.on("unhandledRejection", (reason) => {
+  console.error("Unhandled promise rejection:", reason);
+});
+
+process.on("uncaughtException", (err) => {
+  console.error("Uncaught exception:", err);
+  process.exit(1);
+});
+
 const port = process.env.PORT || 4000;
-app.listen(port, async () => {
-  await ensureUpcomingSessions();
-  runCronJobs();
+const server = app.listen(port, () => {
   console.log(`Backend running at http://localhost:${port}`);
 });
+
+server.on("error", (err) => {
+  console.error(`Failed to listen on port ${port}:`, err);
+  process.exit(1);
+});
+
+(async () => {
+  try {
+    await ensureUpcomingSessions();
+  } catch (err) {
+    console.error("Failed to create upcoming meal sessions on startup:", err);
+  }
+  runCronJobs();
+})();

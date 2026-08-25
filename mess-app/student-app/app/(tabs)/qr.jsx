@@ -1,17 +1,27 @@
 import { useEffect, useState } from "react";
 import { View, Text } from "react-native";
 import QRCode from "react-native-qrcode-svg";
-import api from "../../services/api";
+import { router } from "expo-router";
+import api, { errorMessage } from "../../services/api";
 
 export default function QRPage(){
   const [qr,setQr]=useState("");
   const [student,setStudent]=useState(null);
+  const [error,setError]=useState("");
   useEffect(()=>{
-    api.get('/student/qr').then((r)=>setQr(r.qrPayload));
-    api.get('/student/me').then((r)=>setStudent(r));
+    const onError=(fallback)=>(err)=>{
+      if (err.status === 401) {
+        router.replace("/(auth)/login");
+        return;
+      }
+      setError(errorMessage(err, fallback));
+    };
+    api.get('/student/qr').then((r)=>setQr(r.qrPayload)).catch(onError("Failed to load your QR code."));
+    api.get('/student/me').then((r)=>setStudent(r)).catch(onError("Failed to load your profile."));
   },[]);
   return <View style={{flex:1,justifyContent:'center',alignItems:'center',gap:12,padding:16}}>
-    {qr ? <QRCode value={qr} size={220} /> : <Text>Loading QR...</Text>}
+    {error ? <Text style={{color:"red"}}>{error}</Text> : null}
+    {qr ? <QRCode value={qr} size={220} /> : error ? null : <Text>Loading QR...</Text>}
     {student ? <><Text style={{fontSize:18,fontWeight:"600"}}>{student.name}</Text><Text>{student.rollNumber}</Text></> : null}
   </View>;
 }

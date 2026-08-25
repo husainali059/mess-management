@@ -1,15 +1,18 @@
 import { useEffect, useState } from "react";
 import { View, Text, Button, Pressable, StyleSheet } from "react-native";
 import { router } from "expo-router";
-import api from "../services/api";
+import api, { errorMessage } from "../services/api";
 
 export default function Breakfast() {
   const [items, setItems] = useState([]);
   const [selections, setSelections] = useState({}); // { itemId: quantity }
   const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    api.get("/student/breakfast/menu").then((r) => setItems(r));
+    api.get("/student/breakfast/menu")
+      .then((r) => setItems(r))
+      .catch((err) => setError(errorMessage(err, "Failed to load the breakfast menu.")));
   }, []);
 
   const updateQuantity = (id, delta) => {
@@ -25,12 +28,13 @@ export default function Breakfast() {
 
   const submit = async () => {
     setSubmitting(true);
+    setError("");
     try {
       const payload = Object.entries(selections).map(([id, quantity]) => ({ id, quantity }));
       await api.post("/student/breakfast/tick", { selections: payload });
       router.back();
     } catch (err) {
-      alert(err.message || "Failed to save breakfast items");
+      setError(errorMessage(err, "Failed to save breakfast items."));
     } finally {
       setSubmitting(false);
     }
@@ -39,6 +43,7 @@ export default function Breakfast() {
   return (
     <View style={styles.container}>
       <Text style={styles.title}>Breakfast Items</Text>
+      {error ? <Text style={{ color: "red", marginBottom: 12 }}>{error}</Text> : null}
       <View style={{ gap: 12 }}>
         {items.map((i) => (
           <View key={i.id} style={styles.itemRow}>

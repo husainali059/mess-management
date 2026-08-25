@@ -1,21 +1,25 @@
 import { useCallback, useEffect, useState } from "react";
 import { View, Text, Button, Pressable, ScrollView } from "react-native";
 import { router, useFocusEffect } from "expo-router";
-import api from "../../services/api";
+import api, { errorMessage } from "../../services/api";
 
 export default function Home(){
   const [data,setData]=useState({ student: null, sessions: [] });
   const [loading,setLoading]=useState(true);
+  const [error,setError]=useState("");
 
   const load=async()=>{
     setLoading(true);
+    setError("");
     try {
       const response=await api.get('/student/meals/today');
       setData(response);
     } catch (err) {
-      if (err.message === "Unauthorized") {
+      if (err.status === 401) {
         router.replace("/(auth)/login");
+        return;
       }
+      setError(errorMessage(err, "Failed to load your upcoming meals."));
     } finally {
       setLoading(false);
     }
@@ -24,13 +28,34 @@ export default function Home(){
   useEffect(()=>{ load(); },[]);
   useFocusEffect(useCallback(() => { load(); }, []));
 
-  const openMeal=async(id)=>{await api.post(`/student/meals/${id}/tick`); load();};
-  const cancelMeal=async(id)=>{await api.del(`/student/meals/${id}/tick`); load();};
+  const openMeal=async(id)=>{
+    setError("");
+    try {
+      await api.post(`/student/meals/${id}/tick`);
+    } catch (err) {
+      setError(errorMessage(err, "Failed to open this meal."));
+      return;
+    }
+    load();
+  };
+
+  const cancelMeal=async(id)=>{
+    setError("");
+    try {
+      await api.del(`/student/meals/${id}/tick`);
+    } catch (err) {
+      setError(errorMessage(err, "Failed to cancel this meal."));
+      return;
+    }
+    load();
+  };
 
   if (loading) return <View style={{ padding: 16 }}><Text>Loading upcoming meals...</Text></View>;
 
   return <ScrollView contentContainerStyle={{padding:16,gap:14}}>
     <Text style={{fontSize:22,fontWeight:"700"}}>Upcoming Meals</Text>
+    {error ? <Text style={{color:"red"}}>{error}</Text> : null}
+    {!error && !data.sessions.length ? <Text>No upcoming meals available.</Text> : null}
     {data.student?.isFrozen ? <Text style={{color:"red"}}>Account frozen: meal opening disabled until payment is cleared.</Text> : null}
     {data.sessions.map((m)=>{
       const sessionDate = new Date(m.sessionDate);

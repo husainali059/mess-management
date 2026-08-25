@@ -6,6 +6,16 @@ const prisma = require("../prisma/client");
 const { authGuard } = require("../middleware/auth");
 const { sendPushNotification } = require("../services/notification");
 const { buildQrPayload } = require("../services/qr");
+const { HttpError } = require("../errors");
+
+function parseMonth(monthParam) {
+  if (!/^\d{4}-\d{2}$/.test(monthParam || "")) {
+    throw new HttpError(400, "Query parameter 'month' must be in YYYY-MM format");
+  }
+  const month = new Date(`${monthParam}-01T00:00:00.000Z`);
+  if (Number.isNaN(month.getTime())) throw new HttpError(400, `Invalid month '${monthParam}'`);
+  return month;
+}
 
 const router = express.Router();
 router.use(authGuard(process.env.JWT_ADMIN_SECRET, ["admin"]));
@@ -45,8 +55,7 @@ router.delete("/menu/:id", async (req, res, next) => { try { await prisma.menuIt
 
 router.get("/reports/monthly", async (req, res, next) => {
   try {
-    const monthParam = req.query.month;
-    const month = new Date(`${monthParam}-01T00:00:00.000Z`);
+    const month = parseMonth(req.query.month);
     const bills = await prisma.bill.findMany({ where: { month }, include: { student: true, billItems: true } });
     res.json(bills);
   } catch (err) { next(err); }
@@ -54,13 +63,19 @@ router.get("/reports/monthly", async (req, res, next) => {
 
 router.get("/reports/export", async (req, res, next) => {
   try {
-    const month = new Date(`${req.query.month}-01T00:00:00.000Z`);
+    const month = parseMonth(req.query.month);
     const bills = await prisma.bill.findMany({ where: { month }, include: { student: true, billItems: true } });
     const rows = bills.map((b) => ({ name: b.student.name, hostel: b.student.hostel, total: b.totalAmount.toString(), mealsTaken: b.billItems.length }));
 
     if (req.query.format === "pdf") {
       const doc = new PDFDocument();
       res.setHeader("Content-Type", "application/pdf");
+      // A stream failure after piping cannot be turned into a JSON error response,
+      // so log it and end the response instead of leaving the client hanging.
+      doc.on("error", (err) => {
+        console.error("Failed to render monthly report PDF:", err);
+        res.destroy(err);
+      });
       doc.pipe(res);
       doc.fontSize(18).text("Monthly Mess Report");
       rows.forEach((r) => doc.moveDown().fontSize(12).text(`${r.name} | ${r.hostel} | ${r.mealsTaken} | Rs.${r.total}`));
@@ -78,6 +93,7 @@ router.get("/reports/export", async (req, res, next) => {
 router.post("/notify", async (req, res, next) => {
   try {
     const { studentIds = [], title, body } = req.body;
+    if (!Array.isArray(studentIds)) return res.status(400).json({ message: "studentIds must be an array" });
     const results = [];
     for (const id of studentIds) results.push(await sendPushNotification(id, title, body));
     res.json({ sent: results.length });

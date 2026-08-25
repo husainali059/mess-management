@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import api from "../services/api";
+import api, { errorMessage } from "../services/api";
 
 export default function Login() {
   const [name, setName] = useState("staff1");
@@ -17,8 +17,8 @@ export default function Login() {
       const { data } = await api.post("/auth/staff/login", { name, password });
       localStorage.setItem("staff_token", data.token);
       nav("/dashboard");
-    } catch {
-      setError("Invalid staff credentials.");
+    } catch (err) {
+      setError(err.response?.status === 401 ? "Invalid staff credentials." : errorMessage(err, "Login failed."));
     } finally {
       setLoading(false);
     }

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import api from "../services/api";
+import api, { errorMessage } from "../services/api";
 import AdminLayout from "../components/AdminLayout";
 
 export default function Notifications() {
@@ -8,11 +8,13 @@ export default function Notifications() {
   const [body, setBody] = useState("");
   const [sending, setSending] = useState(false);
   const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
 
   const send = async (e) => {
     e.preventDefault();
     setSending(true);
     setMessage("");
+    setError("");
     try {
       const ids = studentIds
         .split(",")
@@ -21,6 +23,8 @@ export default function Notifications() {
       const { data } = await api.post("/admin/notify", { studentIds: ids, title, body });
       setMessage(`Notification queued for ${data.sent} students.`);
       setBody("");
+    } catch (err) {
+      setError(errorMessage(err, "Failed to send the notification."));
     } finally {
       setSending(false);
     }
@@ -37,6 +41,7 @@ export default function Notifications() {
         <textarea value={body} onChange={(e) => setBody(e.target.value)} required />
         <button className="btn" disabled={sending}>{sending ? "Sending..." : "Send Notification"}</button>
       </form>
+      {error ? <p className="error-text">{error}</p> : null}
       {message ? <p>{message}</p> : null}
     </AdminLayout>
   );

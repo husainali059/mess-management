@@ -1,29 +1,43 @@
 import { useEffect, useState } from "react";
-import api from "../services/api";
+import api, { errorMessage } from "../services/api";
 import AdminLayout from "../components/AdminLayout";
 
 export default function Bills() {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   const load = async () => {
     setLoading(true);
-    const response = await api.get("/admin/bills");
-    setRows(response.data);
-    setLoading(false);
+    setError("");
+    try {
+      const response = await api.get("/admin/bills");
+      setRows(response.data);
+    } catch (err) {
+      setError(errorMessage(err, "Failed to load bills."));
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => { load(); }, []);
 
   const markPaid = async (id) => {
-    await api.put(`/admin/bills/${id}/mark-paid`);
+    setError("");
+    try {
+      await api.put(`/admin/bills/${id}/mark-paid`);
+    } catch (err) {
+      setError(errorMessage(err, "Failed to mark the bill as paid."));
+      return;
+    }
     load();
   };
 
   return (
     <AdminLayout title="Bills Management">
+      {error ? <p className="error-text">{error}</p> : null}
       {loading ? <p>Loading bills...</p> : null}
-      {!loading && !rows.length ? <p>No bill records yet.</p> : null}
+      {!loading && !error && !rows.length ? <p>No bill records yet.</p> : null}
       {!!rows.length ? (
         <div className="table-wrap">
           <table className="data-table">

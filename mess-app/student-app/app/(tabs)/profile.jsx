@@ -1,17 +1,22 @@
 import { useEffect, useState } from "react";
 import { View, Text, Button } from "react-native";
 import { router } from "expo-router";
-import api from "../../services/api";
+import api, { errorMessage } from "../../services/api";
 import { clearToken } from "../../services/storage";
 
 export default function Profile() {
   const [student, setStudent] = useState(null);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     api.get("/student/me")
       .then(setStudent)
       .catch((err) => {
-        if (err.message === "Unauthorized") router.replace("/(auth)/login");
+        if (err.status === 401) {
+          router.replace("/(auth)/login");
+          return;
+        }
+        setError(errorMessage(err, "Failed to load your profile."));
       });
   }, []);
 
@@ -20,6 +25,12 @@ export default function Profile() {
     router.replace("/(auth)/login");
   };
 
+  if (error) return (
+    <View style={{ padding: 16, gap: 8 }}>
+      <Text style={{ color: "red" }}>{error}</Text>
+      <Button title="Logout" onPress={logout} color="#b91c1c" />
+    </View>
+  );
   if (!student) return <View style={{ padding: 16 }}><Text>Loading profile...</Text></View>;
 
   return (

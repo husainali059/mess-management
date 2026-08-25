@@ -1,11 +1,23 @@
 import { useEffect, useState } from "react";
 import { View, Text, ScrollView, Pressable } from "react-native";
 import { router } from "expo-router";
-import api from "../../services/api";
+import api, { errorMessage } from "../../services/api";
 
 export default function Bill(){
   const [bill,setBill]=useState(null);
-  useEffect(()=>{api.get('/student/bill/current').then((r)=>setBill(r));},[]);
+  const [error,setError]=useState("");
+  useEffect(()=>{
+    api.get('/student/bill/current')
+      .then((r)=>setBill(r))
+      .catch((err)=>{
+        if (err.status === 401) {
+          router.replace("/(auth)/login");
+          return;
+        }
+        setError(errorMessage(err, "Failed to load your current bill."));
+      });
+  },[]);
+  if(error) return <Text style={{padding:16,color:"red"}}>{error}</Text>;
   if(!bill) return <Text>Loading...</Text>;
   return <ScrollView style={{padding:16}}>
     <Text style={{fontSize:22,fontWeight:"700"}}>Current Bill</Text>
