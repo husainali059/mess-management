@@ -13,6 +13,12 @@ function mealDeadline(date, mealType) {
   return d;
 }
 
+function getSelectionWindow(deadline) {
+  const closesAt = new Date(deadline);
+  const opensAt = new Date(closesAt.getTime() - 24 * 60 * 60 * 1000);
+  return { opensAt, closesAt };
+}
+
 async function ensureUpcomingSessions() {
   const today = startOfToday();
   const tomorrow = new Date(today);
@@ -37,4 +43,4 @@ async function ensureUpcomingSessions() {
   }
 }
 
-module.exports = { ensureUpcomingSessions, startOfToday, mealDeadline };
+module.exports = { ensureUpcomingSessions, startOfToday, mealDeadline, getSelectionWindow };
