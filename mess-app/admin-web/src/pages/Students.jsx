@@ -7,7 +7,7 @@ const defaultForm = {
   name: "",
   hostel: "A",
   messId: "",
-  password: "student123",
+  password: "",
 };
 
 export default function Students() {

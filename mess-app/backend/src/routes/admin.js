@@ -10,12 +10,27 @@ const { buildQrPayload } = require("../services/qr");
 const router = express.Router();
 router.use(authGuard(process.env.JWT_ADMIN_SECRET, ["admin"]));
 
+const STUDENT_FIELDS = ["rollNumber", "name", "hostel", "messId", "isActive", "isFrozen", "freezeReason"];
+const MENU_FIELDS = ["name", "mealType", "price", "dayType", "isAvailable", "messId"];
+
+function pick(source, fields) {
+  const data = {};
+  for (const field of fields) {
+    if (source && Object.prototype.hasOwnProperty.call(source, field)) data[field] = source[field];
+  }
+  return data;
+}
+
 router.get("/students", async (req, res, next) => { try { res.json(await prisma.student.findMany({ include: { mess: true } })); } catch (err) { next(err); } });
 
 router.post("/students", async (req, res, next) => {
   try {
-    const { rollNumber, name, hostel, messId, password } = req.body;
-    const passwordHash = await bcrypt.hash(password || "pass1234", 12);
+    const { rollNumber, name, hostel, messId, password } = req.body || {};
+    for (const [field, value] of Object.entries({ rollNumber, name, hostel, messId, password })) {
+      if (typeof value !== "string" || !value.length) return res.status(400).json({ message: `${field} is required` });
+    }
+    if (password.length < 8) return res.status(400).json({ message: "password must be at least 8 characters" });
+    const passwordHash = await bcrypt.hash(password, 12);
     const student = await prisma.student.create({ data: { rollNumber, name, hostel, messId, passwordHash, qrSecret: "seeded" } });
     const qrPayload = buildQrPayload(student.id, process.env.QR_SECRET_KEY);
     const updated = await prisma.student.update({ where: { id: student.id }, data: { qrPayload } });
@@ -23,7 +38,15 @@ router.post("/students", async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-router.put("/students/:id", async (req, res, next) => { try { res.json(await prisma.student.update({ where: { id: req.params.id }, data: req.body })); } catch (err) { next(err); } });
+router.put("/students/:id", async (req, res, next) => {
+  try {
+    const data = pick(req.body, STUDENT_FIELDS);
+    if (typeof req.body?.password === "string" && req.body.password.length) {
+      data.passwordHash = await bcrypt.hash(req.body.password, 12);
+    }
+    res.json(await prisma.student.update({ where: { id: req.params.id }, data }));
+  } catch (err) { next(err); }
+});
 router.delete("/students/:id", async (req, res, next) => { try { await prisma.student.delete({ where: { id: req.params.id } }); res.json({ ok: true }); } catch (err) { next(err); } });
 router.post("/students/:id/freeze", async (req, res, next) => { try { res.json(await prisma.student.update({ where: { id: req.params.id }, data: { isFrozen: true, freezeReason: req.body.reason || "manual" } })); } catch (err) { next(err); } });
 router.post("/students/:id/unfreeze", async (req, res, next) => { try { res.json(await prisma.student.update({ where: { id: req.params.id }, data: { isFrozen: false, freezeReason: null } })); } catch (err) { next(err); } });
@@ -39,8 +62,8 @@ router.put("/bills/:id/mark-paid", async (req, res, next) => {
 });
 
 router.get("/menu", async (req, res, next) => { try { res.json(await prisma.menuItem.findMany()); } catch (err) { next(err); } });
-router.post("/menu", async (req, res, next) => { try { res.status(201).json(await prisma.menuItem.create({ data: req.body })); } catch (err) { next(err); } });
-router.put("/menu/:id", async (req, res, next) => { try { res.json(await prisma.menuItem.update({ where: { id: req.params.id }, data: req.body })); } catch (err) { next(err); } });
+router.post("/menu", async (req, res, next) => { try { res.status(201).json(await prisma.menuItem.create({ data: pick(req.body, MENU_FIELDS) })); } catch (err) { next(err); } });
+router.put("/menu/:id", async (req, res, next) => { try { res.json(await prisma.menuItem.update({ where: { id: req.params.id }, data: pick(req.body, MENU_FIELDS) })); } catch (err) { next(err); } });
 router.delete("/menu/:id", async (req, res, next) => { try { await prisma.menuItem.delete({ where: { id: req.params.id } }); res.json({ ok: true }); } catch (err) { next(err); } });
 
 router.get("/reports/monthly", async (req, res, next) => {
