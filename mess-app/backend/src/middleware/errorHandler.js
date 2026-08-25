@@ -1,7 +1,8 @@
 function errorHandler(err, req, res, next) {
   console.error(err);
   if (res.headersSent) return next(err);
-  return res.status(500).json({ message: err.message || "Internal server error" });
+  const message = process.env.NODE_ENV === "production" ? "Internal server error" : err.message || "Internal server error";
+  return res.status(500).json({ message });
 }
 
 module.exports = errorHandler;

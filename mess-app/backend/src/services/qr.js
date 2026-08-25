@@ -10,8 +10,9 @@ function verifyQrPayload(payload, secretKey) {
     const decoded = Buffer.from(payload, "base64").toString("utf8");
     const [studentId, signature] = decoded.split("|");
     if (!studentId || !signature) return null;
-    const expected = crypto.createHmac("sha256", secretKey).update(studentId).digest("hex");
-    if (expected !== signature) return null;
+    const expected = crypto.createHmac("sha256", secretKey).update(studentId).digest();
+    const provided = Buffer.from(signature, "hex");
+    if (expected.length !== provided.length || !crypto.timingSafeEqual(expected, provided)) return null;
     return studentId;
   } catch {
     return null;

@@ -5,8 +5,8 @@ import api from "../../services/api";
 import { setToken } from "../../services/storage";
 
 export default function Login(){
-  const [rollNumber,setRollNumber]=useState("22F-100");
-  const [password,setPassword]=useState("student123");
+  const [rollNumber,setRollNumber]=useState("");
+  const [password,setPassword]=useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 

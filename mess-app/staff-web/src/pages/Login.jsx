@@ -3,8 +3,8 @@ import { useNavigate } from "react-router-dom";
 import api from "../services/api";
 
 export default function Login() {
-  const [name, setName] = useState("staff1");
-  const [password, setPassword] = useState("staff123");
+  const [name, setName] = useState("");
+  const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const nav = useNavigate();

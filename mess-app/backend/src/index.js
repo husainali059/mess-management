@@ -11,8 +11,20 @@ const errorHandler = require("./middleware/errorHandler");
 const { runCronJobs } = require("./cron/jobs");
 const { ensureUpcomingSessions } = require("./services/session");
 
+const requiredEnv = ["DATABASE_URL", "JWT_STUDENT_SECRET", "JWT_STAFF_SECRET", "JWT_ADMIN_SECRET", "QR_SECRET_KEY"];
+const missingEnv = requiredEnv.filter((name) => !process.env[name]);
+if (missingEnv.length) {
+  console.error(`Missing required environment variables: ${missingEnv.join(", ")}`);
+  process.exit(1);
+}
+
+const allowedOrigins = (process.env.CORS_ORIGINS || "")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
 const app = express();
-app.use(cors());
+app.use(cors(allowedOrigins.length ? { origin: allowedOrigins } : {}));
 app.use(helmet());
 app.use(morgan("dev"));
 app.use(express.json({ limit: "2mb" }));
@@ -31,7 +43,8 @@ app.get("/health", async (req, res) => {
     await prisma.$queryRaw`SELECT 1`;
     res.json({ ok: true, database: "connected" });
   } catch (err) {
-    res.status(500).json({ ok: false, database: "disconnected", error: err.message });
+    console.error(err);
+    res.status(500).json({ ok: false, database: "disconnected" });
   }
 });
 

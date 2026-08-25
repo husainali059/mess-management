@@ -8,4 +8,12 @@ const scanLimiter = rateLimit({
   message: { message: "Too many scans, slow down" },
 });
 
-module.exports = { scanLimiter };
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: "Too many login attempts, try again later" },
+});
+
+module.exports = { scanLimiter, loginLimiter };
